@@ -120,8 +120,8 @@ main{max-width:1240px;margin:0 auto;padding:10px 20px 130px}
 .side select{width:100%;margin:6px 0 8px;padding:7px;border:3px solid var(--ink);border-radius:10px;font-family:'Rubik';font-weight:700;background:var(--paper2)}
 .mini-on{width:9px;height:9px;border-radius:50%;background:#2bb673;display:inline-block;flex:none}
 
-.suspense{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;
-  background:radial-gradient(circle at 50% 45%,rgba(60,20,20,.9),#000 70%)}
+.suspense{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow-x:hidden;overflow-y:auto;padding:20px 14px 100px;
+  background:radial-gradient(circle at 50% 45%,#3c1414,#000 70%)}
 .suspense::before{content:'';position:absolute;width:70vmax;height:70vmax;border-radius:50%;background:radial-gradient(circle,rgba(245,184,46,.32),transparent 60%);animation:sweep 2.2s ease-in-out infinite alternate}
 @keyframes sweep{from{transform:translateX(-28vw)}to{transform:translateX(28vw)}}
 .suspense > *{position:relative}
@@ -131,7 +131,8 @@ main{max-width:1240px;margin:0 auto;padding:10px 20px 130px}
 @keyframes shake{0%{transform:translate(1px,-1px) rotate(-1deg)}50%{transform:translate(-2px,1px) rotate(1deg)}100%{transform:translate(1px,2px)}}
 .drum{font-size:4rem;margin-top:16px;animation:bounce .18s infinite alternate}
 @keyframes bounce{to{transform:translateY(-10px) rotate(8deg)}}
-.hostpick{position:absolute;bottom:22px;left:0;right:0;padding:0 16px}
+.hostpick{margin-top:26px;max-width:900px}
+.hostpick .btn{margin-top:10px}
 .chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:10px 0}
 .chipbtn{display:flex;align-items:center;gap:8px;font-family:'Lilita One';font-size:1.15rem;padding:5px 16px 2px 5px;border:3px solid var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);cursor:pointer;box-shadow:0 4px 0 var(--ink)}
 .chipbtn:hover{background:var(--gold)}
@@ -223,6 +224,8 @@ const PLAYERS=[
   {id:'glubao',name:'Glubao',alias:'Glubao Bigodão',color:'#f07c22',band:'#f5b82e',acc:'bigode'},
   {id:'lukaos',name:'Lukaos',alias:'Lukaos, o Caos',color:'#9b5de5',band:'#f5b82e',acc:'barba'},
   {id:'miguelzinho',name:'Miguelzinho',alias:'Miguelzinho Pólvora',color:'#22b8d6',band:'#e0303f',acc:'charuto'},
+  {id:'alby',name:'Alby',alias:'Alby Gatilho',color:'#ff5fa2',band:'#f5b82e',acc:'cavanhaque'},
+  {id:'tadeu',name:'Tadeu',alias:'Tadeu Tubarão',color:'#8b9bb4',band:'#e0303f',acc:'curativo'},
 ];
 const P=Object.fromEntries(PLAYERS.map(p=>[p.id,p]));
 const EMO=['🔫','🌹','😂','🤨','💰','🍝','🕵️','💀'];
@@ -243,7 +246,7 @@ let S=IS_HOST?(store.get('fam-state-'+ROOM,null)||freshState()):null;
 if(IS_HOST&&S.phase==='spin')S.phase='pick';
 if(IS_HOST&&S.phase==='suspense')S.phase='interrogatorio';
 let me=store.get('fam-me',null);
-let net='off',clients=[],seenFx=new Set(),spinCancel=null,lastSeen={},spinHl=null,editing=null,localVote=null;
+let net='off',clients=[],seenFx=new Set(),seenIn=new Set(),revSel=null,revSent=false,spinCancel=null,lastSeen={},spinHl=null,editing=null,localVote=null;
 let phaseAt=0,lastPhase=S?S.phase:null,clueAt=0,pSpinT=null,lastReact=0;
 
 const app=document.getElementById('app'),hdr=document.getElementById('hdr'),fxl=document.getElementById('fxl');
@@ -274,6 +277,8 @@ function avatar(p,cls=''){
     case'cicatriz':f=eyes+mouth+`<path d="M55 48 L65 67" stroke="#c0392b" stroke-width="2.5" stroke-linecap="round"/><path d="M56.5 53 L62 52 M59 58.5 L64.5 57.5 M61.5 63.5 L66 62.5" stroke="#c0392b" stroke-width="1.8"/>`;break;
     case'monoculo':f=eyes+`<circle cx="59" cy="58" r="7.5" fill="rgba(255,255,255,.25)" stroke="#f5b82e" stroke-width="2.5"/><path d="M66.5 59 Q71 70 66 82" stroke="#f5b82e" stroke-width="1.5" fill="none"/>`+mouth;break;
     case'barba':f=eyes+`<path d="M27 60 Q28 94 50 92 Q72 94 73 60 Q66 79 50 79 Q34 79 27 60Z" fill="#3b2a20" stroke="${I}" stroke-width="2"/><path d="M44 71 Q50 74 56 71" stroke="${I}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;break;
+    case'cavanhaque':f=eyes+`<path d="M40 50 L47 52 M53 52 L60 50" stroke="${I}" stroke-width="2.5" stroke-linecap="round"/><path d="M42 71 Q50 69 58 71" stroke="${I}" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M44 77 Q50 74 56 77 L52 88 Q50 90 48 88Z" fill="#3b2a20" stroke="${I}" stroke-width="1.5"/>`;break;
+    case'curativo':f=eyes+mouth+`<g transform="rotate(-25 38 68)"><rect x="30" y="65" width="16" height="6" rx="2" fill="#f7e1b5" stroke="${I}" stroke-width="1.5"/><path d="M36 66 V70 M40 66 V70" stroke="#c9a56b" stroke-width="1.2"/></g>`;break;
     case'palito':f=eyes+mouth+`<path d="M55 74 L71 69" stroke="#d9b37a" stroke-width="2.6" stroke-linecap="round"/>`;break;
     default:f=eyes+mouth;
   }
@@ -297,7 +302,7 @@ function vLobby(){
   <p class="type lead">Cada informante abre o bico. As testemunhas tentam adivinhar quem é o alvo.</p></section>
   <div class="grid">${PLAYERS.map(p=>card(p,{online:S.online.includes(p.id)})).join('')}</div>
   ${IS_HOST?`<div class="row center mt"><button class="btn red xl" data-act="start">🔫 ABRIR OS TRABALHOS</button></div>
-  <div class="card info mt"><div><b>Link pra Máfia:</b> <code>${esc(playerLink())}</code> <button class="btn sm" data-act="copy">copiar</button></div><div class="muted">${onl}/7 conectados${net!=='on'?' · ⚠️ servidor offline: a galera não vai receber as telas':''}</div></div>`
+  <div class="card info mt"><div><b>Link pra Máfia:</b> <code>${esc(playerLink())}</code> <button class="btn sm" data-act="copy">copiar</button></div><div class="muted">${onl}/${PLAYERS.length} conectados${net!=='on'?' · ⚠️ servidor offline: a galera não vai receber as telas':''}</div></div>`
   :`<div class="card info mt center"><div class="type">Bem-vindo à Máfia, <b>${esc(P[me]?.alias||'testemunha')}</b>. Aguarde o Capo abrir os trabalhos…</div></div>`}
   ${rules()}`;
 }
@@ -318,7 +323,9 @@ function vInterro(){
   let left=`<div class="informant card ${fresh()?'anim':''}">${avatar(g,'xl')}<div><span class="tag red">O INFORMANTE</span><div class="display nmx">${esc(g.name)}</div><div class="type quote">“Meu amigo secreto é…”</div></div></div><div class="clues">${clues}</div>`;
   if(IS_HOST)left+=`<div class="cluebox card"><input id="clue" maxlength="140" placeholder="Pista do informante… (Enter adiciona)" autocomplete="off"><button class="btn sm" data-act="addclue">+ PISTA</button></div>
     <div class="row mt"><button class="btn red xl" data-act="suspense">🥁 HORA DA VERDADE</button><button class="btn ghost sm" data-act="backpick">↩ trocar informante</button></div>`;
-  else if(me===S.giver)left+=`<div class="card info center mt"><div class="display h3">🤫 VOCÊ É O INFORMANTE</div><div class="type">Solte as pistas por voz. O Capo anota na tela.</div></div>`;
+  else if(me===S.giver)left+=`<div class="card info center mt"><div class="display h3">🤫 VOCÊ É O INFORMANTE</div><div class="type">Fale as pistas na call e, se quiser, mande por escrito pra aparecer na tela de todo mundo.</div></div>
+    <div class="cluebox card"><input id="myclue" maxlength="140" placeholder="Escreva uma pista (Enter envia)" autocomplete="off"><button class="btn sm" data-act="myclue">+ PISTA</button></div>
+    <div class="row mt"><button class="btn red xl" data-act="gsus">🥁 HORA DA VERDADE</button></div>`;
   else if(P[me])left+=`<h3 class="display h3 mt">QUEM É O ALVO? <span class="muted small type">(pode trocar até a hora da verdade)</span></h3><div class="grid small mt-s">${sus.map(p=>card(p,{act:'vote',sel:myVote()===p.id,size:'small'})).join('')}</div>`;
   const right=`<aside class="card side"><h3 class="display h3">TESTEMUNHAS</h3><div class="muted small">${nv}/${dets.length} palpitaram</div>${dets.map(p=>{const v=S.votes[p.id];
     return `<div class="vrow">${avatar(p,'sm')}<span class="vn">${esc(p.name)}</span>${S.online.includes(p.id)?'<i class="mini-on" title="online"></i>':''}<span class="chip ${v?'ok':''}">${v?'✓ palpitou':'…'}</span>${IS_HOST?`<button class="ico" data-act="editv" data-arg="${p.id}" title="registrar palpite falado">✏️</button>`:''}</div>${IS_HOST&&editing===p.id?`<select id="sel-${p.id}" data-chg="manualvote" data-arg="${p.id}"><option value="">— sem palpite —</option>${sus.map(s=>`<option value="${s.id}" ${v===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}`}).join('')}</aside>`;
@@ -327,7 +334,8 @@ function vInterro(){
 function vSuspense(){
   const g=P[S.giver],sus=suspects(S.giver);
   return `<div class="suspense"><div class="type kick">${esc(g.name.toUpperCase())} VAI REVELAR</div><h1 class="display outline shake">MEU AMIGO<br>SECRETO É…</h1><div class="drum">🥁</div>
-  ${IS_HOST?`<div class="hostpick"><div class="muted small">Capo: clique no nome quando ${esc(g.name)} falar</div><div class="chips">${sus.map(p=>`<button class="chipbtn" data-act="reveal" data-arg="${p.id}">${avatar(p,'sm')}${esc(p.name)}</button>`).join('')}</div><button class="link" data-act="cancelsus">cancelar</button></div>`:''}</div>`;
+  ${!IS_HOST&&me===S.giver?`<div class="hostpick"><div class="type" style="color:var(--gold)">${revSent?'Revelando…':'Escolha seu amigo secreto (só você vê isso):'}</div><div class="chips">${sus.map(p=>`<button class="chipbtn" data-act="pickrev" data-arg="${p.id}" style="${revSel===p.id?'background:var(--gold);outline:4px solid var(--blood)':''}">${avatar(p,'sm')}${esc(p.name)}</button>`).join('')}</div>${revSel&&!revSent?`<button class="btn red xl" data-act="sendrev">🔫 REVELAR ${esc(P[revSel].name.toUpperCase())}</button>`:''}</div>`:''}
+  ${IS_HOST?`<div class="hostpick"><div class="muted small">Esperando ${esc(g.name)} escolher no aparelho dele… ou clique aqui se precisar</div><div class="chips">${sus.map(p=>`<button class="chipbtn" data-act="reveal" data-arg="${p.id}">${avatar(p,'sm')}${esc(p.name)}</button>`).join('')}</div><button class="link" data-act="cancelsus">cancelar</button></div>`:''}</div>`;
 }
 function vReveal(){
   const r=S.reveals[S.reveals.length-1],g=P[r.giver],t=P[r.target],nx=chainNext(),allDone=givenSet().size===PLAYERS.length,fr=fresh();
@@ -453,6 +461,10 @@ const ACT={
   iam(id){me=id;store.set('fam-me',id);hello();render()},
   whoami(){me=null;store.set('fam-me',null);render()},
   vote(id){if(!S||S.phase!=='interrogatorio'||!P[me]||me===S.giver)return;localVote={g:S.giver,n:S.reveals.length,s:id};send(T_IN,{t:'vote',me,s:id});render()},
+  myclue(){const el=document.getElementById('myclue'),v=(el?.value||'').trim();if(!v||!S||me!==S.giver)return;el.value='';send(T_IN,{t:'clue',me,text:v.slice(0,140)});document.getElementById('myclue')?.focus()},
+  gsus(){if(S&&me===S.giver&&S.phase==='interrogatorio')send(T_IN,{t:'suspense',me})},
+  pickrev(id){if(revSent)return;revSel=id;render()},
+  sendrev(){if(!revSel||!S||me!==S.giver||S.phase!=='suspense')return;revSent=true;send(T_IN,{t:'reveal',me,s:revSel});render();setTimeout(()=>{if(S.phase==='suspense'){revSent=false;render()}},6000)},
   react(e){if(!EMO.includes(e)||Date.now()-lastReact<350)return;lastReact=Date.now();const who=IS_HOST?'Capo':(P[me]?.name||'👀');if(net==='on')send(T_FX,{e,who,id:Math.random().toString(36).slice(2)});else showFx(e,who)}
 };
 const HOST_ONLY=new Set(['start','giver','spin','addclue','delclue','editv','suspense','cancelsus','reveal','setgift','topick','backpick','end','undo','reset','copy']);
@@ -460,16 +472,22 @@ const HOST_ONLY=new Set(['start','giver','spin','addclue','delclue','editv','sus
 document.addEventListener('pointerdown',()=>{sfx.justUnlocked=!sfx.ctx||sfx.ctx.state!=='running';sfx.init();if(sfx.ctx&&sfx.ctx.state==='suspended')sfx.ctx.resume().then(()=>renderTop());setTimeout(renderTop,80)},{capture:true});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(HOST_ONLY.has(a)&&!IS_HOST)return;ACT[a]?.(b.dataset.arg)});
 document.addEventListener('change',e=>{const el=e.target.closest('[data-chg="manualvote"]');if(!el||!IS_HOST)return;const d=el.dataset.arg;if(el.value)S.votes[d]=el.value;else delete S.votes[d];editing=null;commit();sfx.blip()});
-document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(e.target.id==='clue'){e.preventDefault();ACT.addclue()}else if(e.target.id==='gift'){e.preventDefault();ACT.setgift()}});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(e.target.id==='clue'){e.preventDefault();ACT.addclue()}else if(e.target.id==='gift'){e.preventDefault();ACT.setgift()}else if(e.target.id==='myclue'){e.preventDefault();ACT.myclue()}});
 
 /* ============ REDE (MQTT público) ============ */
-function send(t,o){const txt=JSON.stringify(o);clients.forEach(c=>{if(c.connected)c.publish(t,txt)})}
+function send(t,o){if(!o.id)o.id=Math.random().toString(36).slice(2);const txt=JSON.stringify(o);clients.forEach(c=>{if(c.connected)c.publish(t,txt)})}
 function publish(){if(!IS_HOST)return;const txt=JSON.stringify(S);clients.forEach(c=>{if(c.connected)c.publish(T_STATE,txt,{retain:true})})}
 function hello(){if(!IS_HOST&&P[me])send(T_IN,{t:'hello',me})}
 function onIn(m){
   if(!m||!P[m.me])return;
+  if(m.id){if(seenIn.has(m.id))return;seenIn.add(m.id);if(seenIn.size>500)seenIn=new Set([m.id])}
   const isNew=!S.online.includes(m.me);lastSeen[m.me]=Date.now();
   if(isNew){S.online=PLAYERS.filter(p=>S.online.includes(p.id)||p.id===m.me).map(p=>p.id);toast(`${P[m.me].name} entrou na Máfia 🎩`);commit()}
+  if(m.me===S.giver){
+    if(m.t==='clue'&&S.phase==='interrogatorio'&&typeof m.text==='string'&&m.text.trim()){S.clues.push(m.text.trim().slice(0,140));clueAt=Date.now();commit();sfx.type();return}
+    if(m.t==='suspense'&&S.phase==='interrogatorio'){ACT.suspense();return}
+    if(m.t==='reveal'&&S.phase==='suspense'){ACT.reveal(m.s);return}
+  }
   if(m.t==='vote'&&S.phase==='interrogatorio'&&m.me!==S.giver&&suspects(S.giver).some(p=>p.id===m.s)&&S.votes[m.me]!==m.s){S.votes[m.me]=m.s;commit();sfx.blip()}
 }
 function onState(m){
@@ -478,7 +496,7 @@ function onState(m){
   const prev=S;S=m;
   if(prev&&prev.clues&&prev.giver===S.giver&&S.clues.length>prev.clues.length){clueAt=Date.now();sfx.type()}
   if(!prev||prev.phase!==S.phase){
-    phaseAt=Date.now();
+    phaseAt=Date.now();revSel=null;revSent=false;
     if(S.phase!=='spin'){if(spinCancel){spinCancel();spinCancel=null}spinHl=null}
     if(S.phase!=='suspense')sfx.drumStop();
     if(prev){
