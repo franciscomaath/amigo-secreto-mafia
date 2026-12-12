@@ -235,7 +235,7 @@ const qs=new URLSearchParams(location.search);
 const IS_HOST=qs.has('capo');
 const DEFAULT_ROOM='famiglia-7k3q';
 const ROOM=(qs.get('sala')||DEFAULT_ROOM).replace(/[^a-z0-9-]/gi,'').toLowerCase()||DEFAULT_ROOM;
-const BROKERS=qs.get('broker')?[qs.get('broker')]:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+const BROKERS=qs.get('broker')?qs.get('broker').split(','):['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
 const T_STATE=`amigosecreto/${ROOM}/state`,T_IN=`amigosecreto/${ROOM}/in`,T_FX=`amigosecreto/${ROOM}/fx`;
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -258,11 +258,14 @@ const candGivers=()=>{const g=givenSet();return PLAYERS.filter(p=>!g.has(p.id))}
 const suspects=gv=>{const r=receivedSet();return PLAYERS.filter(p=>p.id!==gv&&!r.has(p.id))};
 const detectives=gv=>PLAYERS.filter(p=>p.id!==gv);
 const chainNext=()=>{const l=S.reveals[S.reveals.length-1];return l&&!givenSet().has(l.target)?l.target:null};
-const sorted=()=>[...PLAYERS].sort((a,b)=>(S.scores[b.id]||0)-(S.scores[a.id]||0)||PLAYERS.indexOf(a)-PLAYERS.indexOf(b));
+const hits=id=>S.reveals.filter(r=>r.correct.includes(id)).length;
+const key=id=>(S.scores[id]||0)*100+hits(id);
+const sorted=()=>[...PLAYERS].sort((a,b)=>key(b.id)-key(a.id)||PLAYERS.indexOf(a)-PLAYERS.indexOf(b));
+const rankOf=id=>1+PLAYERS.filter(p=>key(p.id)>key(id)).length;
 const fresh=()=>Date.now()-phaseAt<1500;
 const myVote=()=>S.votes[me]||(localVote&&localVote.g===S.giver&&localVote.n===S.reveals.length?localVote.s:null);
 function parseAppId(t){const m=String(t).match(/store\.steampowered\.com\/app\/(\d+)/i)||String(t).trim().match(/^(\d{2,8})$/);return m?m[1]:null}
-function giftName(r){if(/^https?:/i.test(r.gift)){const m=r.gift.match(/app\/\d+\/([^\/?#]+)/);return m?decodeURIComponent(m[1]).replace(/_/g,' '):'Jogo da Steam'}return r.gift}
+function giftName(r){if(/^https?:/i.test(r.gift)){const m=r.gift.match(/app\/\d+\/([^\/?#]+)/);if(!m)return 'Jogo da Steam';let n=m[1];try{n=decodeURIComponent(n)}catch(e){}return n.replace(/_/g,' ')}return r.gift}
 function playerLink(){return /^https?:/.test(location.protocol)?location.origin+location.pathname+(ROOM!==DEFAULT_ROOM?'?sala='+ROOM:''):'(faça o deploy pra gerar o link)'}
 
 /* ============ AVATAR ============ */
@@ -290,9 +293,9 @@ function card(p,o={}){
 }
 function board(){
   const rows=sorted(),max=Math.max(1,...rows.map(p=>S.scores[p.id]||0));
-  return `<div class="board card"><h3 class="display h3">🏆 MELHORES DETETIVES</h3>${rows.map((p,i)=>`<div class="brow"><span class="rk">${i+1}</span>${avatar(p,'sm')}<span class="bn">${esc(p.name)}</span><span class="bar"><i style="width:${(S.scores[p.id]||0)/max*100}%;background:${p.color}"></i></span><b>${S.scores[p.id]||0}</b></div>`).join('')}</div>`;
+  return `<div class="board card"><h3 class="display h3">🏆 MELHORES DETETIVES</h3>${rows.map((p,i)=>`<div class="brow"><span class="rk">${rankOf(p.id)}</span>${avatar(p,'sm')}<span class="bn">${esc(p.name)}</span><span class="bar"><i style="width:${(S.scores[p.id]||0)/max*100}%;background:${p.color}"></i></span><b>${S.scores[p.id]||0}</b></div>`).join('')}</div>`;
 }
-const rules=()=>`<div class="rules"><div class="rule card"><span class="e">🕵️</span><span>Acertou o alvo do informante: <b>+1 ponto</b></span></div><div class="rule card"><span class="e">🤐</span><span>Ninguém acertou? <b>Omertà:</b> +2 pro informante</span></div><div class="rule card"><span class="e">🔗</span><span>Quem foi revelado pode ser o próximo a abrir o bico</span></div></div>`;
+const rules=()=>`<div class="rules"><div class="rule card"><span class="e">🕵️</span><span>Acertou o alvo do informante: <b>+1 ponto</b></span></div><div class="rule card"><span class="e">🤐</span><span>Ninguém acertou? <b>Omertà:</b> +2 pro informante</span></div><div class="rule card"><span class="e">🔗</span><span>Empate no placar? Desempata quem <b>acertou mais</b> 🎯</span></div></div>`;
 
 /* ============ TELAS ============ */
 function vLobby(){
@@ -360,12 +363,18 @@ function vReveal(){
 function vEnd(){
   const rows=sorted();
   return `<section class="hero center ${fresh()?'anim':''}"><div class="kicker type">TODOS OS CASOS ENCERRADOS</div><h1 class="display outline mega">A MÁFIA<br><span class="gold">AGRADECE</span></h1></section>
-  <div class="podium">${[1,0,2].map(i=>rows[i]?`<div class="pod p${i+1}">${avatar(rows[i],'xl')}<div class="display nm">${esc(rows[i].name)}</div><div class="type">${S.scores[rows[i].id]||0} pts</div><div class="blk">${i+1}</div></div>`:'').join('')}</div>
+  <div class="podium">${podium()}</div>
   <div class="layout2 mt"><div class="card chain"><h3 class="display h3">📜 A CORRENTE DO CRIME</h3>${S.reveals.map((r,i)=>`<div class="crow"><span class="muted">#${i+1}</span>${avatar(P[r.giver],'sm')}<b>${esc(P[r.giver].name)}</b> → ${avatar(P[r.target],'sm')}<b>${esc(P[r.target].name)}</b>${r.gift?`<span class="muted">· ${esc(giftName(r))}</span>`:''}</div>`).join('')}</div><aside>${board()}</aside></div>
   ${IS_HOST?'<div class="row center mt"><button class="btn ghost sm" data-act="undo">↶ voltar pro último caso</button></div>':''}`;
 }
+function podium(){
+  const rows=sorted(),top=rows.filter(p=>rankOf(p.id)<=3);
+  const order=(top.length===3&&new Set(top.map(p=>rankOf(p.id))).size===3)?[top[1],top[0],top[2]]:top;
+  return order.map(p=>{const rk=rankOf(p.id),tie=rows.filter(q=>key(q.id)===key(p.id)).length>1;
+    return `<div class="pod p${rk}">${avatar(p,'xl')}<div class="display nm">${esc(p.name)}</div><div class="type">${S.scores[p.id]||0} pts · ${hits(p.id)} 🎯${tie?' · empate':''}</div><div class="blk">${rk}º</div></div>`}).join('');
+}
 function vWho(){
-  return `<section class="hero center"><div class="kicker type">IDENTIFIQUE-SE</div><h1 class="display outline h1">QUEM É VOCÊ<br><span class="gold">NA MÁFIA?</span></h1></section><div class="grid">${PLAYERS.map(p=>card(p,{act:'iam'})).join('')}</div><div class="row center mt"><button class="btn ghost sm" data-act="iam" data-arg="espectador">👀 só assistir</button></div>`;
+  return `<section class="hero center"><div class="kicker type">IDENTIFIQUE-SE</div><h1 class="display outline h1">QUEM É VOCÊ<br><span class="gold">NA MÁFIA?</span></h1></section><div class="grid">${PLAYERS.map(p=>card(p,{act:'iam',online:!!(S&&S.online&&S.online.includes(p.id))})).join('')}</div><p class="muted center mt-s">Bolinha verde = já entrou. Escolha o seu nome.</p><div class="row center mt"><button class="btn ghost sm" data-act="iam" data-arg="espectador">👀 só assistir</button></div>`;
 }
 function vWaiting(){
   return `<section class="hero center"><h1 class="display outline h1">PROCURANDO<br><span class="gold">O CAPO…</span></h1><p class="type lead">${net==='on'?'Conectado. Assim que o Capo abrir a sala, a tela aparece aqui.':net==='conn'?'Conectando ao servidor…':'Sem conexão com o servidor. Tenta recarregar a página (F5).'}</p></section>`;
@@ -427,7 +436,7 @@ const sfx={ctx:null,muted:store.get('fam-mute',false),drumT:null,_nb:null,
 function commit(){
   if(!IS_HOST)return;
   if(S.phase!==lastPhase){phaseAt=Date.now();lastPhase=S.phase}
-  S.ts=Date.now();store.set('fam-state-'+ROOM,S);render();publish();
+  S.ts=Math.max(Date.now(),(S.ts||0)+1);store.set('fam-state-'+ROOM,S);render();publish();
 }
 const ACT={
   start(){S.phase='pick';commit();sfx.stamp()},
@@ -460,7 +469,7 @@ const ACT={
   copy(){const u=playerLink();(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Link copiado! Manda no chat do Discord')).catch(()=>toast(u))},
   iam(id){me=id;store.set('fam-me',id);hello();render()},
   whoami(){me=null;store.set('fam-me',null);render()},
-  vote(id){if(!S||S.phase!=='interrogatorio'||!P[me]||me===S.giver)return;localVote={g:S.giver,n:S.reveals.length,s:id};send(T_IN,{t:'vote',me,s:id});render()},
+  vote(id){if(!S||S.phase!=='interrogatorio'||!P[me]||me===S.giver)return;if(net!=='on'){toast('Sem conexão: seu palpite não foi enviado. Recarrega a página (F5).');return}localVote={g:S.giver,n:S.reveals.length,s:id};send(T_IN,{t:'vote',me,s:id});render()},
   myclue(){const el=document.getElementById('myclue'),v=(el?.value||'').trim();if(!v||!S||me!==S.giver)return;el.value='';send(T_IN,{t:'clue',me,text:v.slice(0,140)});document.getElementById('myclue')?.focus()},
   gsus(){if(S&&me===S.giver&&S.phase==='interrogatorio')send(T_IN,{t:'suspense',me})},
   pickrev(id){if(revSent)return;revSel=id;render()},
