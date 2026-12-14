@@ -68,7 +68,11 @@ main{max-width:1240px;margin:0 auto;padding:10px 20px 130px}
 
 .mafioso{padding:14px 10px 12px;text-align:center;transform:rotate(var(--r,0deg));transition:transform .15s,outline .1s;position:relative;user-select:none}
 .mafioso.click{cursor:pointer}
-.mafioso.click:hover{transform:rotate(0) scale(1.06)}
+button.mafioso{font:inherit;width:100%;display:block;-webkit-appearance:none;appearance:none}
+[data-act]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.mafioso .nm,.mafioso .al{display:block}
+@media(hover:hover){.mafioso.click:hover{transform:rotate(0) scale(1.06)}}
+.mafioso.click:active{transform:rotate(0) scale(.97)}
 .mafioso .av{width:100%;max-width:120px;height:auto;aspect-ratio:1;margin:0 auto 6px;display:block}
 .mafioso .nm{font-family:'Lilita One';font-size:1.5rem}
 .mafioso .al{font-family:'Special Elite';font-size:.82rem;color:#5b4b3d}
@@ -246,6 +250,7 @@ let S=IS_HOST?(store.get('fam-state-'+ROOM,null)||freshState()):null;
 if(IS_HOST&&S.phase==='spin')S.phase='pick';
 if(IS_HOST&&S.phase==='suspense')S.phase='interrogatorio';
 let me=store.get('fam-me',null);
+{const eu=(qs.get('eu')||'').toLowerCase();if(P[eu]||eu==='espectador'){me=eu;store.set('fam-me',eu)}}
 let net='off',clients=[],seenFx=new Set(),seenIn=new Set(),revSel=null,revSent=false,spinCancel=null,lastSeen={},spinHl=null,editing=null,localVote=null;
 let phaseAt=0,lastPhase=S?S.phase:null,clueAt=0,pSpinT=null,lastReact=0;
 
@@ -289,7 +294,8 @@ function avatar(p,cls=''){
 }
 function card(p,o={}){
   const i=PLAYERS.indexOf(p),rot=o.r??((i%2?1:-1)*(1+i%3));
-  return `<div class="mafioso card ${o.act?'click':''} ${o.done?'done':''} ${o.hl?'hl':''} ${o.sel?'sel':''} ${o.size||''}" style="--r:${rot}deg" data-id="${p.id}" ${o.act?`data-act="${o.act}" data-arg="${p.id}"`:''}>${o.online?'<span class="on" title="online"></span>':''}${avatar(p)}<div class="nm">${esc(p.name)}</div><div class="al">${esc(p.alias)}</div>${o.done?`<div class="stamp">${o.done}</div>`:''}${o.sel?'<div class="selb">SEU PALPITE</div>':''}</div>`;
+  const tag=o.act?'button':'div';
+  return `<${tag} ${o.act?'type="button"':''} class="mafioso card ${o.act?'click':''} ${o.done?'done':''} ${o.hl?'hl':''} ${o.sel?'sel':''} ${o.size||''}" style="--r:${rot}deg" data-id="${p.id}" ${o.act?`data-act="${o.act}" data-arg="${p.id}"`:''}>${o.online?'<span class="on" title="online"></span>':''}${avatar(p)}<span class="nm">${esc(p.name)}</span><span class="al">${esc(p.alias)}</span>${o.done?`<span class="stamp">${o.done}</span>`:''}${o.sel?'<span class="selb">SEU PALPITE</span>':''}</${tag}>`;
 }
 function board(){
   const rows=sorted(),max=Math.max(1,...rows.map(p=>S.scores[p.id]||0));
